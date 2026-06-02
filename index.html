@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plataforma Tecnológica de Curado de Vainilla - IIAP 2026</title>
+    <!-- Tailwind CSS para diseño responsivo ágil -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Playfair Display para elegancia institucional e Inter para telemetría técnica -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- FontAwesome para iconografía industrial estándar -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- React y Babel desde CDN para modularidad interactiva -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        choco: {
+                            950: '#0B0604', // Fondo base chocolate oscuro profundo
+                            900: '#140C09', // Paneles oscuros
+                            800: '#231611', // Bordes y elementos secundarios
+                            700: '#352119', // Destacados tenues
+                            600: '#4C3227', // Texto secundario suave
+                            100: '#E6DED8', // Crema de chocolate muy claro
+                            50: '#F5EFEA'
+                        },
+                        vanilla: {
+                            cream: '#FAF6F0', // Fondo de contenido crema limpio
+                            custard: '#F3E5C8', // Crema suave para paneles
+                            gold: '#C5932F', // Vainillina dorada para acentos y estados activos
+                            lightGold: '#E4CB94',
+                            darkGold: '#916A1E'
+                        },
+                        organicGreen: {
+                            600: '#344C2D', // Verde selva oscura institucional
+                            500: '#426038', // Verde orquídea madura
+                            100: '#DBE9D8', // Verde claro para alertas positivas
+                            50: '#F2F6F1'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0B0604;
+        }
+        .serif-title {
+            font-family: 'Playfair Display', serif;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0B0604;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #231611;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #352119;
+        }
+        @keyframes subtleSteam {
+            0% { transform: translateY(0px) scale(0.95); opacity: 0.1; }
+            50% { transform: translateY(-8px) scale(1.05); opacity: 0.3; }
+            100% { transform: translateY(-16px) scale(1.1); opacity: 0; }
+        }
+        .steam-effect {
+            animation: subtleSteam 3s infinite ease-out;
+        }
+    </style>
+</head>
+<body class="text-choco-900 min-h-screen selection:bg-vanilla-gold selection:text-choco-950">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        /* ==========================================================================
+           MODELO DE DOMINIO - PROGRAMACIÓN ORIENTADA A OBJETOS (POO)
+           ========================================================================== */
+
+        class Sensor {
+            constructor(id, pin, descripcion) {
+                this.id = id;
+                this.pin = pin;
+                this.descripcion = descripcion;
+                this.ultimaLectura = 0.0;
+            }
+            leerValor(valorSimulado) {
+                this.ultimaLectura = Number(valorSimulado).toFixed(1);
+                return Number(this.ultimaLectura);
+            }
+        }
+
+        class SensorTemperatura extends Sensor {
+            constructor(id, pin, ubicacion) {
+                super(id, pin, `Sensor Térmico NTC (${ubicacion})`);
+                this.ubicacion = ubicacion;
+            }
+            obtenerCelsius(valorSimulado) {
+                return this.leerValor(valorSimulado);
+            }
+        }
+
+        class SensorHumedad extends Sensor {
+            constructor(id, pin) {
+                super(id, pin, "Higrómetro Capacitivo HumS-2026");
+            }
+            obtenerPorcentaje(valorSimulado) {
+                return this.leerValor(valorSimulado);
+            }
+        }
+
+        class Actuador {
+            constructor(id, pin, componente) {
+                this.id = id;
+                this.pin = pin;
+                this.componente = componente;
+                this.activo = false;
+            }
+            setEstado(estado) {
+                this.activo = estado;
+            }
+        }
+
+        class ReleCalentamiento extends Actuador {
+            constructor(id, pin) {
+                super(id, pin, "Resistencia de Silicato Calefactor");
+                this.intensidad = 0; 
+            }
+            regularIntensidad(nivel) {
+                this.intensidad = nivel;
+                this.setEstado(nivel > 0);
+            }
+        }
+
+        class ReleExtractor extends Actuador {
+            constructor(id, pin) {
+                super(id, pin, "Extractor de Flujo Axial Industrial");
+            }
+        }
+
+        class FaseProceso {
+            constructor(id, nombre, tempObjetivo, humedadObjetivo, descripcion, duracionDias) {
+                this.id = id;
+                this.nombre = nombre;
+                this.tempObjetivo = tempObjetivo;
+                this.humedadObjetivo = humedadObjetivo;
+                this.descripcion = descripcion;
+                this.duracionDias = duracionDias;
+            }
+            controlarHardware(temperaturaInt, humedadInt, releCalor, releExt) {
+                let calorIntensidad = 0;
+                let extractorActivo = false;
+
+                if (temperaturaInt < this.tempObjetivo) {
+                    const delta = this.tempObjetivo - temperaturaInt;
+                    calorIntensidad = Math.min(100, Math.round(delta * 20));
+                }
+                if (humedadInt > this.humedadObjetivo) {
+                    extractorActivo = true;
+                }
+
+                releCalor.regularIntensidad(calorIntensidad);
+                releExt.setEstado(extractorActivo);
+
+                return {
+                    potenciaCalor: calorIntensidad,
+                    extractorActivo: extractorActivo
+                };
+            }
+        }
+
+        const ESTADOS_PROCESO = {
+            ESCALDADO: new FaseProceso(
+                "ESCALDADO",
+                "Escaldado Térmico", 
+                64.0, 
+                90.0, 
+                "Inmersión breve en agua caliente a 63°C - 65°C para detener procesos respiratorios celulares vegetales y activar la hidrólisis enzimática de la glucovanillina.",
+                1
+            ),
+            SUDADO: new FaseProceso(
+                "SUDADO",
+                "Sudado y Marchitamiento", 
+                45.0, 
+                80.0, 
+                "Ciclos de sudado nocturno hermético seguidos de exposición intermitente al sol para desencadenar la síntesis aromática secundaria.",
+                14
+            ),
+            SECADO: new FaseProceso(
+                "SECADO",
+                "Secado Estabilizado", 
+                35.0, 
+                40.0, 
+                "Deshidratación lenta y regulada para disminuir de manera progresiva la humedad de la vaina hasta el umbral elástico objetivo del 30%.",
+                30
+            ),
+            AFINADO: new FaseProceso(
+                "AFINADO",
+                "Afinado y Maduración", 
+                20.0, 
+                55.0, 
+                "Almacenamiento hermético controlado en estricta oscuridad por un período de 2 a 3 meses para la maduración organoléptica de la vainillina.",
+90
+            )
+        };
+
+        /* ==========================================================================
+           COMPONENTE PRINCIPAL - INTERFAZ INSTITUCIONAL PREMIUM (IIAP)
+           ========================================================================== */
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('dashboard');
+
+            // Instancias persistentes de Hardware POO
+            const sensorTempInt = useRef(new SensorTemperatura("S-TEMP-INT", "A0", "Interno"));
+            const sensorTempExt = useRef(new SensorTemperatura("S-TEMP-EXT", "A1", "Externo"));
+            const sensorHum = useRef(new SensorHumedad("S-HUM", "A2"));
+            const actuadorCalor = useRef(new ReleCalentamiento("ACT-HEAT", "D3"));
+            const actuadorExtractor = useRef(new ReleExtractor("ACT-EXTRACT", "D4"));
+
+            // Estados climáticos simulados
+            const [tempExtSim, setTempExtSim] = useState(28.5); 
+            const [tempIntSim, setTempIntSim] = useState(43.2);
+            const [humSim, setHumSim] = useState(84.0);
+            const [moistureSim, setMoistureSim] = useState(62.5); 
+            const [currentFaseKey, setCurrentFaseKey] = useState('SUDADO');
+            const [simProgress, setSimProgress] = useState(45); // Avance de fase actual (%)
+            
+            const [hardwareState, setHardwareState] = useState({
+                tempInt: 43.2,
+                tempExt: 28.5,
+                humInt: 84.0,
+                calorPotencia: 15,
+                extractorActivo: false
+            });
+
+            // Lógica interactiva de masajes de curado
+            const [masajesRealizados, setMasajesRealizados] = useState(6);
+            const [isMasajeando, setIsMasajeando] = useState(false);
+            const [exudadoAbsorbido, setExudadoAbsorbido] = useState(240); 
+
+            // Datos Reales de Lotes en Tránsito (Ventana Crítica de 6 Horas)
+            const [lotesTransito, setLotesTransito] = useState([
+                { id: "LOT-TR-901", comunidad: "Medio Atrato", tiempoTranscurrido: "02:51:10", estadoLogistico: "Óptimo", critico: false, transporte: "Embarcación Fluvial de Motor" },
+                { id: "LOT-TR-902", comunidad: "Tadó (Río San Juan)", tiempoTranscurrido: "05:14:02", estadoLogistico: "Crítico (Retraso Fluvial)", critico: true, transporte: "Canoa a Canalete" },
+                { id: "LOT-TR-903", comunidad: "Bahía Solano", tiempoTranscurrido: "01:22:45", estadoLogistico: "Óptimo", critico: false, transporte: "Unidad Terrestre" }
+            ]);
+
+            // Base de Datos Estructurada de Lotes (Trazabilidad Industrial)
+            const [lotes, setLotes] = useState([
+                { 
+                    id: "LOT-2026-001", 
+                    productor: "Asociación Agro-Tadó", 
+                    ubicacion: "Tadó (San Juan)", 
+                    fechaIngreso: "10/05/2026", 
+                    lotePadre: "GEN-V-TAD-02", 
+                    pesoVerde: "420 kg", 
+                    humedadInterna: 30.5, 
+                    fase: "Afinado", 
+                    estado: "Aprobado", 
+                    calidad: "Premium Swissaid",
+                    cambios: "Cosecha: 09/05 -> Escaldado: 10/05 -> Sudado: 11/05 -> Secado: 18/05 -> Afinado: 30/05"
+                },
+                { 
+                    id: "LOT-2026-002", 
+                    productor: "Comunidad Medio Atrato", 
+                    ubicacion: "Atrato Alto", 
+                    fechaIngreso: "15/05/2026", 
+                    lotePadre: "GEN-V-ATR-09", 
+                    pesoVerde: "180 kg", 
+                    humedadInterna: 62.5, 
+                    fase: "Sudado", 
+                    estado: "Bajo Control", 
+                    calidad: "En Proceso",
+                    cambios: "Cosecha: 14/05 -> Escaldado: 15/05 -> Sudado: 16/05 (Exudación controlada)"
+                },
+                { 
+                    id: "LOT-2026-003", 
+                    productor: "Productores Unidos Bahía Solano", 
+                    ubicacion: "Bahía Solano", 
+                    fechaIngreso: "25/05/2026", 
+                    lotePadre: "GEN-V-SOL-14", 
+                    pesoVerde: "310 kg", 
+                    humedadInterna: 80.0, 
+                    fase: "Escaldado", 
+                    estado: "Bajo Control", 
+                    calidad: "En Proceso",
+                    cambios: "Cosecha: 24/05 -> Escaldado Térmico a 64°C: 25/05"
+                },
+                { 
+                    id: "LOT-2026-004", 
+                    productor: "Cooperativa Asoprovai", 
+                    ubicacion: "Quibdó Periferia", 
+                    fechaIngreso: "05/04/2026", 
+                    lotePadre: "GEN-V-QUI-01", 
+                    pesoVerde: "250 kg", 
+                    humedadInterna: 30.0, 
+                    fase: "Afinado", 
+                    estado: "Aprobado", 
+                    calidad: "Excelente",
+                    cambios: "Cosecha: 04/04 -> Escaldado: 05/04 -> Sudado: 06/04 -> Secado: 20/04 -> Afinado: 18/05"
+                }
+            ]);
+
+            // Terminal Integrada de APIs REST
+            const [selectedEndpoint, setSelectedEndpoint] = useState('GET_LOTES');
+            const [apiTerminalOutput, setApiTerminalOutput] = useState('');
+
+            // Registro de Logs Físicos
+            const [logs, setLogs] = useState([
+                "System: Inicializando transductores analógicos de lazo cerrado (f: 440 Hz).",
+                "WiFi: Enlace activo mediante protocolo seguro con repositorio PostgreSQL del IIAP.",
+                "Control: Módulo de análisis activo. Esperando telemetría de campo.",
+                "System: Bucle de control activo para la fase de SUDADO. Iniciando monitoreo térmico."
+            ]);
+
+            const [nuevoLote, setNuevoLote] = useState({ productor: '', pesoVerde: '', ubicacion: '', lotePadre: '' });
+
+            // Simulación del reloj de tránsito logístico (Ventana Crítica de 6 Horas)
+            useEffect(() => {
+                const interval = setInterval(() => {
+                    setLotesTransito(prev => 
+                        prev.map(lote => {
+                            const partes = lote.tiempoTranscurrido.split(':').map(Number);
+                            let h = partes[0], m = partes[1], s = partes[2];
+                            s++;
+                            if (s >= 60) { s = 0; m++; }
+                            if (m >= 60) { m = 0; h++; }
+                            const nuevoTiempo = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                            return {
+                                ...lote,
+                                tiempoTranscurrido: nuevoTiempo,
+                                critico: h >= 5,
+                                estadoLogistico: h >= 5 ? "Peligro: Deterioro Fitosanitario" : lote.estadoLogistico
+                            };
+                        })
+                    );
+                }, 1000);
+                return () => clearInterval(interval);
+            }, []);
+
+            // Loop regulatorio de hardware y físicas dinámicas
+            useEffect(() => {
+                const interval = setInterval(() => {
+                    const tempInt = sensorTempInt.current.obtenerCelsius(tempIntSim);
+                    const tempExt = sensorTempExt.current.obtenerCelsius(tempExtSim);
+                    const humInt = sensorHum.current.obtenerPorcentaje(humSim);
+
+                    const estrategia = ESTADOS_PROCESO[currentFaseKey];
+                    const out = estrategia.controlarHardware(
+                        tempInt, humInt, actuadorCalor.current, actuadorExtractor.current
+                    );
+
+                    let nTemp = tempIntSim;
+                    let nHum = humSim;
+
+                    if (out.potenciaCalor > 0) {
+                        nTemp += (out.potenciaCalor / 100) * 0.35;
+                    } else {
+                        if (tempIntSim > tempExtSim) nTemp -= 0.12;
+                    }
+
+                    if (out.extractorActivo) {
+                        nHum -= 0.45;
+                    } else {
+                        if (nHum < 94) nHum += 0.1;
+                    }
+
+                    nTemp = Math.max(16, Math.min(75, nTemp));
+                    nHum = Math.max(30, Math.min(98, nHum));
+
+                    setTempIntSim(Number(nTemp.toFixed(2)));
+                    setHumSim(Number(nHum.toFixed(2)));
+
+                    setHardwareState({
+                        tempInt: Number(tempInt.toFixed(1)),
+                        tempExt: Number(tempExt.toFixed(1)),
+                        humInt: Number(humInt.toFixed(0)),
+                        calorPotencia: out.potenciaCalor,
+                        extractorActivo: out.extractorActivo
+                    });
+
+                    // Simulación paulatina de deshidratación según la fase
+                    if (currentFaseKey === 'SECADO' && moistureSim > 30) {
+                        setMoistureSim(prev => Math.max(30, Number((prev - 0.05).toFixed(2))));
+                    }
+                }, 1000);
+                return () => clearInterval(interval);
+            }, [tempExtSim, tempIntSim, humSim, currentFaseKey, moistureSim]);
+
+            // Simulación dinámica de respuestas JSON del Centro de Integración REST
+            useEffect(() => {
+                let out = '';
+                const timestamp = new Date().toISOString();
+                switch(selectedEndpoint) {
+                    case 'GET_LOTES':
+                        out = JSON.stringify(lotes.map(l => ({
+                            id: l.id,
+                            productor: l.productor,
+                            ubicacion: l.ubicacion,
+                            humedad_interna: `${l.humedadInterna}%`,
+                            fase_proceso: l.fase,
+                            calidad_control: l.calidad
+                        })), null, 2);
+                        break;
+                    case 'POST_TELEMETRY':
+                        out = JSON.stringify({
+                            transaction_id: "tx-883a-2026",
+                            timestamp: timestamp,
+                            device_uuid: "iiap-esp32-quibdo-01",
+                            telemetry: {
+                                sensor_temp_interior_c: hardwareState.tempInt,
+                                sensor_temp_exterior_c: hardwareState.tempExt,
+                                sensor_humedad_camara_rh: hardwareState.humInt
+                            },
+                            actuators: {
+                                relay_heat_power_percent: hardwareState.calorPotencia,
+                                relay_exhaust_active: hardwareState.extractorActivo
+                            },
+                            network: {
+                                signal_dbm: -64,
+                                status: "connected"
+                            }
+                        }, null, 2);
+                        break;
+                    case 'PATCH_ESTADO':
+                        out = JSON.stringify({
+                            lote_id: "LOT-2026-002",
+                            fase_actualizada: currentFaseKey,
+                            operador_responsable: "Federico Montoro",
+                            tecnico_autorizante: "Lautaro Rivieri",
+                            parametros_fase: {
+                                temperatura_objetivo_c: ESTADOS_PROCESO[currentFaseKey].tempObjetivo,
+                                humedad_objetivo_rh: ESTADOS_PROCESO[currentFaseKey].humedadObjetivo
+                            },
+                            audit_trail: "Actualización de fase de curado mediante llamado seguro API REST"
+                        }, null, 2);
+                        break;
+                    case 'GET_REPORTES':
+                        out = JSON.stringify({
+                            planta_id: "IIAP-PLANT-CHOC-01",
+                            metricas_consolidado: {
+                                productores_activos: 63,
+                                hectareas_monitoreadas: 10.16,
+                                kg_vainilla_verde_anual: "31.545 kg",
+                                rendimiento_secado_promedio: "30.0%",
+                                indice_aromatico_promedio: "2.4% vainillina"
+                            },
+                            normativas: {
+                                certificacion_swissaid_status: "validado",
+                                trazabilidad_completa_auditada: true
+                            },
+                            fecha_emision: timestamp
+                        }, null, 2);
+                        break;
+                }
+                setApiTerminalOutput(out);
+            }, [selectedEndpoint, lotes, hardwareState, currentFaseKey]);
+
+            const agregarLog = (msj) => {
+                const time = new Date().toLocaleTimeString();
+                setLogs(prev => [`[${time}] ${msj}`, ...prev.slice(0, 15)]);
+            };
+
+            const cambiarFase = (key) => {
+                setCurrentFaseKey(key);
+                setSimProgress(Math.floor(Math.random() * 30) + 20); // Simulación de avance en rango
+                agregarLog(`Transición de estado: Cámara configurada en modo ${ESTADOS_PROCESO[key].nombre}.`);
+                
+                if (key === 'ESCALDADO') {
+                    setTempIntSim(58.0);
+                    setHumSim(92.0);
+                } else if (key === 'SUDADO') {
+                    setTempIntSim(41.0);
+                    setHumSim(85.0);
+                } else if (key === 'SECADO') {
+                    setTempIntSim(34.0);
+                    setHumSim(52.0);
+                } else if (key === 'AFINADO') {
+                    setTempIntSim(21.5);
+                    setHumSim(55.0);
+                }
+            };
+
+            const ejecutarMasajeManuel = () => {
+                if (isMasajeando) return;
+                setIsMasajeando(true);
+                agregarLog("Operador: Realizando masaje longitudinal manual de vainas para homogeneizar vainillina.");
+                setTimeout(() => {
+                    setMasajesRealizados(p => p + 1);
+                    setExudadoAbsorbido(p => p + 20);
+                    setMoistureSim(prev => Math.max(30, Number((prev - 1.5).toFixed(2))));
+                    setIsMasajeando(false);
+                    agregarLog("Operador: Finalizado proceso de masaje y absorción de exudados con algodón blanco.");
+                }, 1800);
+            };
+
+            const handleAgregarLote = (e) => {
+                e.preventDefault();
+                if (!nuevoLote.productor || !nuevoLote.pesoVerde || !nuevoLote.ubicacion || !nuevoLote.lotePadre) return;
+                
+                const idGenerado = `LOT-2026-0${lotes.length + 1}`;
+                const nuevoObjeto = {
+                    id: idGenerado,
+                    productor: nuevoLote.productor,
+                    ubicacion: nuevoLote.ubicacion,
+                    fechaIngreso: new Date().toLocaleDateString('es-ES'),
+                    lotePadre: nuevoLote.lotePadre,
+                    pesoVerde: `${nuevoLote.pesoVerde} kg`,
+                    humedadInterna: 80.0,
+                    fase: "Escaldado",
+                    estado: "Bajo Control",
+                    calidad: "En Proceso",
+                    cambios: "Cosecha -> Ingreso a Planta"
+                };
+
+                setLotes([...lotes, nuevoObjeto]);
+                setNuevoLote({ productor: '', pesoVerde: '', ubicacion: '', lotePadre: '' });
+                agregarLog(`API: Creado y registrado el lote ${idGenerado} con persistencia en repositorio PostgreSQL.`);
+            };
+
+            return (
+                <div className="bg-choco-950 min-h-screen font-sans flex flex-col justify-between text-choco-900 selection:bg-vanilla-gold selection:text-choco-950">
+                    
+                    {/* CABECERA PREMIUM DE GRADO INSTITUCIONAL */}
+                    <header className="bg-choco-900 border-b border-choco-800/60 py-4 px-6 md:px-12 flex flex-col lg:flex-row justify-between items-center gap-6 shadow-lg">
+                        <div className="flex items-center gap-4">
+                            <div className="w-14 h-14 bg-gradient-to-br from-choco-800 to-choco-950 rounded-2xl flex items-center justify-center text-vanilla-gold font-serif font-bold text-3xl shadow-xl border border-choco-700/50">
+                                ⚜
+                            </div>
+                            <div>
+                                <h1 className="text-vanilla-cream font-serif text-2xl md:text-3xl font-semibold tracking-wide flex items-center gap-2">
+                                    IIAP Vainilla Control
+                                    <span className="text-vanilla-gold text-[10px] font-sans font-bold uppercase tracking-widest bg-choco-950 px-2.5 py-1 rounded border border-choco-800">PLATA PILOTO</span>
+                                </h1>
+                                <p className="text-[10px] uppercase tracking-wider text-vanilla-cream/50">Tecnificación del Curado de Vainilla • Chocó Biogeográfico</p>
+                            </div>
+                        </div>
+
+                        {/* Menú de Navegación Profesional */}
+                        <nav className="flex flex-wrap items-center bg-choco-950 p-1 rounded-xl border border-choco-800/80">
+                            <button 
+                                onClick={() => setActiveTab('dashboard')} 
+                                className={`px-4 py-2.5 rounded-lg text-xs font-semibold tracking-wider transition duration-150 ${activeTab === 'dashboard' ? 'bg-organicGreen-600 text-white shadow-lg' : 'text-vanilla-cream/60 hover:text-vanilla-cream'}`}
+                            >
+                                Dashboard Ejecutivo
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('operador')} 
+                                className={`px-4 py-2.5 rounded-lg text-xs font-semibold tracking-wider transition duration-150 ${activeTab === 'operador' ? 'bg-organicGreen-600 text-white shadow-lg' : 'text-vanilla-cream/60 hover:text-vanilla-cream'}`}
+                            >
+                                Estación de Operador
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('trazabilidad')} 
+                                className={`px-4 py-2.5 rounded-lg text-xs font-semibold tracking-wider transition duration-150 ${activeTab === 'trazabilidad' ? 'bg-organicGreen-600 text-white shadow-lg' : 'text-vanilla-cream/60 hover:text-vanilla-cream'}`}
+                            >
+                                Trazabilidad de Lotes
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('arquitectura')} 
+                                className={`px-4 py-2.5 rounded-lg text-xs font-semibold tracking-wider transition duration-150 ${activeTab === 'arquitectura' ? 'bg-organicGreen-600 text-white shadow-lg' : 'text-vanilla-cream/60 hover:text-vanilla-cream'}`}
+                            >
+                                Arquitectura de Dominio & API
+                            </button>
+                        </nav>
+
+                        {/* Bloque del Equipo Desarrollador - Sin Emojis */}
+                        <div className="bg-choco-950 py-2 px-4 rounded-xl border border-choco-800 flex items-center gap-3">
+                            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                            <div className="text-right">
+                                <p className="text-[10px] font-bold text-vanilla-cream/80 leading-snug">Federico Montoro</p>
+                                <p className="text-[10px] font-bold text-vanilla-cream/80 leading-snug">Lautaro Rivieri</p>
+                                <p className="text-[8px] text-vanilla-gold uppercase tracking-widest font-semibold">Desarrolladores</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* CUERPO DEL PANEL PRINCIPAL */}
+                    <main className="flex-grow p-4 md:p-8 flex items-center justify-center">
+                        <div className="max-w-7xl w-full">
+
+                            {/* PESTAÑA 1: DASHBOARD EJECUTIVO */}
+                            {activeTab === 'dashboard' && (
+                                <div className="space-y-6 animate-fadeIn">
+                                    {/* Encabezado del Dashboard */}
+                                    <div className="bg-choco-900 border border-choco-800 p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                                        <div>
+                                            <h2 className="serif-title text-2xl font-bold text-vanilla-cream">Cuadro de Mando Estratégico</h2>
+                                            <p className="text-xs text-vanilla-cream/60">Indicadores clave de la cadena de valor de vainilla tecnificada.</p>
+                                        </div>
+                                        <div className="text-[10px] font-mono text-vanilla-gold bg-choco-950/80 px-3 py-1.5 rounded border border-choco-800">
+                                            MONITOREO DE SISTEMA: ACTIVO
+                                        </div>
+                                    </div>
+
+                                    {/* Widgets de Indicadores del Proyecto */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+                                        <div className="bg-choco-900 border border-choco-800 p-4 rounded-xl">
+                                            <span className="text-[9px] uppercase tracking-wider text-vanilla-cream/40 block mb-1">Productores Activos</span>
+                                            <span className="text-3xl font-bold text-vanilla-cream">63</span>
+                                            <span className="text-[9px] text-organicGreen-100 bg-organicGreen-500/10 px-1.5 py-0.5 rounded block mt-2 w-max">Unificados</span>
+                                        </div>
+                                        <div className="bg-choco-900 border border-choco-800 p-4 rounded-xl">
+                                            <span className="text-[9px] uppercase tracking-wider text-vanilla-cream/40 block mb-1">Hectáreas Totales</span>
+                                            <span className="text-3xl font-bold text-vanilla-cream">10.16</span>
+                                            <span className="text-[9px] text-vanilla-lightGold bg-vanilla-gold/10 px-1.5 py-0.5 rounded block mt-2 w-max">Establecidas</span>
+                                        </div>
+                                        <div className="bg-choco-900 border border-choco-800 p-4 rounded-xl">
+                                            <span className="text-[9px] uppercase tracking-wider text-vanilla-cream/40 block mb-1">Carga Anual Proy.</span>
+                                            <span className="text-2xl font-bold text-vanilla-cream">31.545 kg</span>
+                                            <span className="text-[9px] text-vanilla-lightGold bg-vanilla-gold/10 px-1.5 py-0.5 rounded block mt-2 w-max">Vainilla Verde</span>
+                                        </div>
+                                        <div className="bg-choco-900 border border-choco-800 p-4 rounded-xl">
+                                            <span className="text-[9px] uppercase tracking-wider text-vanilla-cream/40 block mb-1">Humedad de Secado</span>
+                                            <span className="text-3xl font-bold text-vanilla-cream">30.0%</span>
+                                            <span className="text-[9px] text-organicGreen-100 bg-organicGreen-500/10 px-1.5 py-0.5 rounded block mt-2 w-max">Meta Técnica</span>
+                                        </div>
+                                        <div className="bg-choco-900 border border-choco-800 p-4 rounded-xl">
+                                            <span className="text-[9px] uppercase tracking-wider text-vanilla-cream/40 block mb-1">Rendimiento Aromático</span>
+                                            <span className="text-3xl font-bold text-vanilla-cream">2.4%</span>
+                                            <span className="text-[9px] text-vanilla-lightGold bg-vanilla-gold/10 px-1.5 py-0.5 rounded block mt-2 w-max">Vainillina Promedio</span>
+                                        </div>
+                                        <div className="bg-choco-900 border border-choco-800 p-4 rounded-xl">
+                                            <span className="text-[9px] uppercase tracking-wider text-vanilla-cream/40 block mb-1">Pérdida por Hongos</span>
+                                            <span className="text-3xl font-bold text-red-400">0.0%</span>
+                                            <span className="text-[9px] text-red-200 bg-red-500/10 px-1.5 py-0.5 rounded block mt-2 w-max">Control de Moho</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Comparativa: Transición de Curado Tradicional vs. Tecnificado */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                        <div className="bg-white p-6 rounded-2xl border border-choco-100 shadow-sm flex flex-col justify-between">
+                                            <div>
+                                                <h3 className="serif-title text-xl font-bold text-choco-900 mb-2">Diagnóstico de la Cadena de Valor</h3>
+                                                <p className="text-xs text-choco-600 mb-4">
+                                                    El clima extremo del Chocó Biogeográfico (humedad del 90%+) impide un secado natural regular. La ausencia de escaldado expone el producto a pérdidas por hongos de moho que reducen el valor comercial.
+                                                </p>
+                                                
+                                                <div className="space-y-3">
+                                                    <div className="flex items-start gap-3 p-3 bg-red-50 rounded-lg border border-red-100">
+                                                        <div className="text-red-600 font-bold text-xs bg-red-100 w-5 h-5 rounded-full flex items-center justify-center">!</div>
+                                                        <div className="text-xs">
+                                                            <strong className="text-red-950 block">Déficit del Curado Artesanal:</strong>
+                                                            Mermas continuas en la cosecha debido a la proliferación acelerada del Aspergillus en ambientes sin circulación forzada de aire.
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-start gap-3 p-3 bg-organicGreen-50 rounded-lg border border-organicGreen-100">
+                                                        <div className="text-organicGreen-600 font-bold text-xs bg-organicGreen-100 w-5 h-5 rounded-full flex items-center justify-center">✓</div>
+                                                        <div className="text-xs">
+                                                            <strong className="text-organicGreen-950 block">Propuesta del Piloto Tecnológico:</strong>
+                                                            Choque térmico estandarizado en agua a 63°C - 65°C para detener la división celular y curado en atmósfera controlada con sensores IoT de bajo consumo.
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-6 pt-4 border-t border-choco-100 flex justify-between items-center text-[10px] text-choco-600 font-mono">
+                                                <span>AUDITADO POR: SWISSAID</span>
+                                                <span>NORMATIVA: ISO/TS 21099</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-choco-900 border border-choco-800 p-6 rounded-2xl flex flex-col justify-between text-vanilla-cream">
+                                            <div>
+                                                <h3 className="serif-title text-xl font-bold text-vanilla-cream mb-4">Cámaras Comunitarias de Curado</h3>
+                                                <p className="text-xs text-vanilla-cream/70 mb-4">
+                                                    Integración física y digital para asegurar volumen exportable a mercados premium.
+                                                </p>
+                                                
+                                                <div className="grid grid-cols-2 gap-4">
+                                                    <div className="bg-choco-950 p-4 rounded-xl border border-choco-800">
+                                                        <span className="text-[10px] text-vanilla-gold block mb-1">Capacidad de Planta</span>
+                                                        <span className="text-xl font-bold">1.200 kg / Ciclo</span>
+                                                        <p className="text-[9px] text-vanilla-cream/40 mt-1">Cámaras modulares unificadas.</p>
+                                                    </div>
+                                                    <div className="bg-choco-950 p-4 rounded-xl border border-choco-800">
+                                                        <span className="text-[10px] text-vanilla-gold block mb-1">Monitoreo IoT</span>
+                                                        <span className="text-xl font-bold text-green-400">ONLINE</span>
+                                                        <p className="text-[9px] text-vanilla-cream/40 mt-1">ESP32 + PostgreSQL integrados.</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-6 p-4 bg-choco-950 rounded-xl border border-choco-800 text-xs flex justify-between items-center">
+                                                <div>
+                                                    <span className="text-[9px] block text-vanilla-cream/40">Firma Comercial Internacional</span>
+                                                    <strong className="text-vanilla-lightGold">Aromas y Sabores del Chocó S.A.</strong>
+                                                </div>
+                                                <span className="text-xs bg-vanilla-gold text-choco-950 px-2 py-1 rounded font-bold font-mono">PREMIUM GRADE</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* PESTAÑA 2: ESTACIÓN DE OPERADOR (CÁMARA CLIMÁTICA) */}
+                            {activeTab === 'operador' && (
+                                <div className="space-y-6 animate-fadeIn">
+                                    
+                                    {/* Pipeline Visual Unificado del Proceso (Corazón del Sistema) */}
+                                    <div className="bg-choco-900 border border-choco-800 p-6 rounded-2xl text-vanilla-cream">
+                                        <div className="flex justify-between items-center mb-4 border-b border-choco-800 pb-3">
+                                            <h3 className="serif-title text-lg font-bold text-vanilla-cream">Línea de Proceso Físico-Químico</h3>
+                                            <span className="text-xs text-vanilla-gold font-mono uppercase bg-choco-950 px-2.5 py-1 rounded border border-choco-800">
+                                                Fase Actual: {ESTADOS_PROCESO[currentFaseKey].nombre}
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 relative">
+                                            {Object.keys(ESTADOS_PROCESO).map((key, idx) => {
+                                                const fase = ESTADOS_PROCESO[key];
+                                                const esActiva = currentFaseKey === key;
+                                                return (
+                                                    <div 
+                                                        key={key} 
+                                                        onClick={() => cambiarFase(key)}
+                                                        className={`p-4 rounded-xl border cursor-pointer transition-all duration-300 relative flex flex-col justify-between ${esActiva ? 'bg-vanilla-gold border-vanilla-lightGold text-choco-950 shadow-lg shadow-vanilla-gold/25' : 'bg-choco-950 border-choco-800/80 text-vanilla-cream/60 hover:border-choco-700'}`}
+                                                    >
+                                                        <div>
+                                                            <div className="flex justify-between items-center mb-1">
+                                                                <span className="text-[10px] font-mono tracking-wider font-bold">FASE 0{idx+1}</span>
+                                                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${esActiva ? 'bg-choco-950 text-vanilla-gold' : 'bg-choco-900 text-vanilla-cream/40'}`}>
+                                                                    {fase.duracionDias} días
+                                                                </span>
+                                                            </div>
+                                                            <h4 className="font-serif text-sm font-bold leading-tight">{fase.nombre}</h4>
+                                                        </div>
+                                                        <div className="mt-4">
+                                                            {esActiva ? (
+                                                                <div className="space-y-1">
+                                                                    <div className="flex justify-between text-[9px] font-mono font-bold">
+                                                                        <span>AVANCE</span>
+                                                                        <span>{simProgress}%</span>
+                                                                    </div>
+                                                                    <div className="w-full bg-choco-950/40 h-1.5 rounded-full overflow-hidden">
+                                                                        <div className="bg-choco-950 h-full" style={{ width: `${simProgress}%` }}></div>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-[9px] font-mono tracking-wide uppercase opacity-40">Presionar para cargar</span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {/* Simulador Físico */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                                        
+                                        {/* Moduladores de Entorno de Planta */}
+                                        <div className="lg:col-span-4 space-y-6 flex flex-col justify-between">
+                                            
+                                            <div className="bg-choco-900 border border-choco-800 p-6 rounded-2xl text-vanilla-cream space-y-6">
+                                                <div>
+                                                    <h3 className="serif-title text-lg font-bold text-vanilla-gold">Parámetros del Chocó</h3>
+                                                    <p className="text-xs text-vanilla-cream/50 mt-1">Ajuste de variables meteorológicas exteriores para evaluar el control de lazo cerrado.</p>
+                                                </div>
+
+                                                <div>
+                                                    <div className="flex justify-between text-xs mb-1">
+                                                        <span>Temperatura de Selva:</span>
+                                                        <span className="font-mono font-bold text-vanilla-gold">{tempExtSim.toFixed(1)} °C</span>
+                                                    </div>
+                                                    <input 
+                                                        type="range" min="15" max="42" step="0.5" 
+                                                        value={tempExtSim} 
+                                                        onChange={(e) => {
+                                                            setTempExtSim(Number(e.target.value));
+                                                            agregarLog(`Clima: Cambios térmicos en el exterior registrados a ${e.target.value}°C.`);
+                                                        }} 
+                                                        className="w-full accent-vanilla-gold bg-choco-950 rounded-lg appearance-none h-1.5 cursor-pointer"
+                                                    />
+                                                </div>
+
+                                                <div>
+                                                    <div className="flex justify-between text-xs mb-1">
+                                                        <span>Humedad Ambiente Exterior:</span>
+                                                        <span className="font-mono font-bold text-blue-400">{humSim.toFixed(0)}% HR</span>
+                                                    </div>
+                                                    <input 
+                                                        type="range" min="30" max="99" step="1" 
+                                                        value={humSim} 
+                                                        onChange={(e) => {
+                                                            setHumSim(Number(e.target.value));
+                                                            agregarLog(`Clima: Sensor higrométrico externo reportó humedad en ${e.target.value}%.`);
+                                                        }} 
+                                                        className="w-full accent-vanilla-gold bg-choco-950 rounded-lg appearance-none h-1.5 cursor-pointer"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Panel de Alerta Crítica Logística (6 Horas Máximo) */}
+                                            <div className="bg-choco-900 border border-choco-800 p-6 rounded-2xl text-vanilla-cream space-y-4">
+                                                <h4 className="text-xs font-bold uppercase tracking-widest text-red-400 flex items-center gap-2">
+                                                    <i className="fa-solid fa-hourglass-half animate-pulse"></i> Cadena de Custodia Crítica
+                                                </h4>
+                                                <p className="text-[11px] text-vanilla-cream/60 leading-relaxed">
+                                                    Para asegurar la viabilidad enzimática de la orquídea, la inmersión térmica debe suceder en un plazo máximo de <strong>6 horas</strong> tras la cosecha.
+                                                </p>
+
+                                                <div className="space-y-2">
+                                                    {lotesTransito.map(lote => (
+                                                        <div 
+                                                            key={lote.id} 
+                                                            className={`p-3 rounded-lg border text-xs flex flex-col gap-1 transition ${lote.critico ? 'bg-red-500/10 border-red-500/50 text-red-200' : 'bg-choco-950 border-choco-800 text-vanilla-cream/80'}`}
+                                                        >
+                                                            <div className="flex justify-between font-bold">
+                                                                <span>{lote.id} • {lote.comunidad}</span>
+                                                                <span className={lote.critico ? 'text-red-400 font-mono font-bold' : 'text-vanilla-gold font-mono'}>
+                                                                    {lote.tiempoTranscurrido}
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex justify-between text-[9px] text-vanilla-cream/40">
+                                                                <span>Tránsito: {lote.transporte}</span>
+                                                                <span className="font-semibold">{lote.estadoLogistico}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                        </div>
+
+                                        {/* Cámara de Funcionamiento (Pantalla Crema Integrada con Alta Legibilidad) */}
+                                        <div className="lg:col-span-5 bg-vanilla-custard rounded-2xl p-6 border border-vanilla-lightGold/70 flex flex-col justify-between shadow-inner">
+                                            
+                                            <div className="flex justify-between items-center mb-4 border-b border-vanilla-lightGold/60 pb-3">
+                                                <h3 className="serif-title text-lg font-bold text-choco-900 flex items-center gap-1.5">
+                                                    <i className="fa-solid fa-industry text-organicGreen-600"></i> Cámara de Curado
+                                                </h3>
+                                                <span className="text-[10px] bg-choco-900 text-vanilla-cream px-2.5 py-1 rounded font-mono font-bold">
+                                                    MÓDULO 01
+                                                </span>
+                                            </div>
+
+                                            {/* Monitor Crema/Marrón Claro con Contraste Adecuado */}
+                                            <div className="relative w-full h-80 bg-[#EFE4CF] rounded-2xl border border-vanilla-lightGold flex items-center justify-center overflow-hidden">
+                                                
+                                                {/* Simulación física de convección de vapor si el calor está activo */}
+                                                {hardwareState.calorPotencia > 0 && (
+                                                    <div className="absolute inset-0 z-0 flex justify-around pointer-events-none">
+                                                        <div className="steam-effect w-6 h-24 bg-gradient-to-t from-orange-400/0 via-orange-400/5 to-white/10 rounded-full"></div>
+                                                        <div className="steam-effect w-4 h-24 bg-gradient-to-t from-orange-400/0 via-orange-400/5 to-white/10 rounded-full" style={{ animationDelay: '0.9s' }}></div>
+                                                        <div className="steam-effect w-5 h-24 bg-gradient-to-t from-orange-400/0 via-orange-400/5 to-white/10 rounded-full" style={{ animationDelay: '1.8s' }}></div>
+                                                    </div>
+                                                )}
+
+                                                <div className="z-10 text-center w-5/6">
+                                                    <div className="grid grid-cols-2 gap-4 mb-6">
+                                                        <div className="bg-[#FAF4E8] p-4 rounded-xl border border-vanilla-lightGold shadow-sm">
+                                                            <span className="text-[10px] text-choco-600 uppercase font-mono tracking-wider block">Temp. Cámara</span>
+                                                            <span className="text-3xl font-bold text-choco-950 font-mono">{hardwareState.tempInt.toFixed(1)}°C</span>
+                                                        </div>
+                                                        <div className="bg-[#FAF4E8] p-4 rounded-xl border border-vanilla-lightGold shadow-sm">
+                                                            <span className="text-[10px] text-choco-600 uppercase font-mono tracking-wider block">Humedad Interna</span>
+                                                            <span className="text-3xl font-bold text-choco-950 font-mono">{hardwareState.humInt.toFixed(0)}%</span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex justify-center gap-8">
+                                                        <div className="flex flex-col items-center">
+                                                            <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg transition border ${hardwareState.calorPotencia > 0 ? 'bg-orange-100 border-orange-300 text-orange-700 animate-pulse' : 'bg-[#FAF4E8] border-vanilla-lightGold text-choco-600/30'}`}>
+                                                                <i className="fa-solid fa-temperature-arrow-up"></i>
+                                                            </div>
+                                                            <span className="text-[9px] uppercase tracking-wider text-choco-700 mt-2 font-semibold">Resistencias: {hardwareState.calorPotencia}%</span>
+                                                        </div>
+                                                        <div className="flex flex-col items-center">
+                                                            <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg transition border ${hardwareState.extractorActivo ? 'bg-blue-100 border-blue-300 text-blue-700' : 'bg-[#FAF4E8] border-vanilla-lightGold text-choco-600/30'}`}>
+                                                                <i className={`fa-solid fa-fan ${hardwareState.extractorActivo ? 'animate-spin' : ''}`}></i>
+                                                            </div>
+                                                            <span className="text-[9px] uppercase tracking-wider text-choco-700 mt-2 font-semibold">Flujo Extractor: {hardwareState.extractorActivo ? 'ON' : 'OFF'}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="absolute top-3 left-4 flex gap-1.5">
+                                                    <div className={`w-2 h-2 rounded-full ${hardwareState.calorPotencia > 0 ? 'bg-orange-500' : 'bg-choco-600/30'}`}></div>
+                                                    <div className={`w-2 h-2 rounded-full ${hardwareState.extractorActivo ? 'bg-blue-500' : 'bg-choco-600/30'}`}></div>
+                                                    <div className="w-2 h-2 rounded-full bg-green-500"></div>
+                                                </div>
+                                            </div>
+
+                                            {/* Acción Manual de Masaje y Secado */}
+                                            <div className="mt-4 bg-[#FAF4E8] p-4 rounded-xl border border-vanilla-lightGold flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
+                                                <div className="text-left">
+                                                    <h4 className="font-bold text-xs text-choco-950 flex items-center gap-1.5">
+                                                        <i className="fa-solid fa-spa text-organicGreen-500"></i> Labor de Masaje Longitudinal
+                                                    </h4>
+                                                    <p className="text-[10px] text-choco-700 mt-1">
+                                                        Favorece la cristalización homogénea de la vainillina.
+                                                    </p>
+                                                    <div className="flex gap-4 mt-1 text-[10px] text-choco-600 font-mono">
+                                                        <span>Masajes: <strong>{masajesRealizados}</strong></span>
+                                                        <span>Líquidos Absorbidos: <strong>{exudadoAbsorbido} ml</strong></span>
+                                                    </div>
+                                                </div>
+                                                <button 
+                                                    onClick={ejecutarMasajeManuel}
+                                                    disabled={isMasajeando}
+                                                    className={`px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider transition ${isMasajeando ? 'bg-choco-100 text-choco-400 cursor-not-allowed' : 'bg-vanilla-gold hover:bg-vanilla-darkGold text-white shadow'}`}
+                                                >
+                                                    {isMasajeando ? 'PROCESANDO...' : 'EJECUTAR'}
+                                                </button>
+                                            </div>
+
+                                        </div>
+
+                                        {/* Logs Industriales */}
+                                        <div className="lg:col-span-3 space-y-6 flex flex-col justify-between">
+                                            <div className="bg-choco-900 border border-choco-800 p-4 rounded-2xl flex-grow flex flex-col justify-between">
+                                                <div className="flex flex-col h-full">
+                                                    <h4 className="text-xs font-bold uppercase tracking-widest text-vanilla-gold mb-3 flex items-center gap-2">
+                                                        <i className="fa-solid fa-server text-[10px]"></i> Logs de Procesamiento
+                                                    </h4>
+                                                    <div className="bg-choco-950 p-3 rounded-xl border border-choco-850 font-mono text-[10px] text-green-400 space-y-2 h-64 overflow-y-auto leading-relaxed flex-grow">
+                                                        {logs.map((log, index) => (
+                                                            <div key={index} className="border-b border-choco-900/50 pb-1.5">{log}</div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* PESTAÑA 3: TRAZABILIDAD COMPLETA DE LOTES */}
+                            {activeTab === 'trazabilidad' && (
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
+                                    
+                                    {/* Grilla Completa de Lotes con Auditoría */}
+                                    <div className="lg:col-span-8 bg-white rounded-2xl p-6 border border-choco-100 shadow-sm space-y-4">
+                                        <div>
+                                            <h2 className="serif-title text-2xl font-bold text-choco-950">Historial Fitosanitario y Trazabilidad</h2>
+                                            <p className="text-xs text-choco-600">Registro auditable bajo especificaciones suizas para exportación premium.</p>
+                                        </div>
+
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs border-collapse">
+                                                <thead>
+                                                    <tr className="bg-choco-50 text-choco-900 font-serif text-xs uppercase tracking-wider border-b border-choco-200">
+                                                        <th className="p-3">ID Lote</th>
+                                                        <th className="p-3">Origen / Comunidad</th>
+                                                        <th className="p-3">Fecha Ingreso</th>
+                                                        <th className="p-3">Lote Padre</th>
+                                                        <th className="p-3">Humedad</th>
+                                                        <th className="p-3">Fase</th>
+                                                        <th className="p-3">Calidad</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-choco-100 font-mono">
+                                                    {lotes.map(lote => (
+                                                        <tr key={lote.id} className="hover:bg-choco-50/60 transition-colors">
+                                                            <td className="p-3 font-bold text-choco-950">{lote.id}</td>
+                                                            <td className="p-3 text-choco-700 font-sans">{lote.productor} <span className="block text-[10px] text-choco-400">{lote.ubicacion}</span></td>
+                                                            <td className="p-3 text-choco-600">{lote.fechaIngreso}</td>
+                                                            <td className="p-3 text-choco-600">{lote.lotePadre}</td>
+                                                            <td className="p-3 font-bold">
+                                                                <span className={lote.humedadInterna <= 32 ? 'text-organicGreen-600' : 'text-amber-600'}>
+                                                                    {lote.id === 'LOT-2026-002' ? `${moistureSim.toFixed(1)}%` : `${lote.humedadInterna}%`}
+                                                                </span>
+                                                            </td>
+                                                            <td className="p-3 font-sans">
+                                                                <span className="bg-choco-100 text-choco-900 px-2 py-0.5 rounded text-[10px] font-semibold border border-choco-200/50">
+                                                                    {lote.fase}
+                                                                </span>
+                                                            </td>
+                                                            <td className="p-3 font-sans">
+                                                                <span className="bg-organicGreen-100 text-organicGreen-600 px-2 py-0.5 rounded text-[10px] font-bold">
+                                                                    {lote.calidad}
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    {/* Registrar Lote */}
+                                    <div className="lg:col-span-4 space-y-6">
+                                        <div className="bg-choco-900 border border-choco-800 p-6 rounded-2xl text-vanilla-cream">
+                                            <h3 className="serif-title text-xl text-vanilla-gold mb-1">Registrar Carga de Vainilla Verde</h3>
+                                            <p className="text-xs text-vanilla-cream/50 mb-4 leading-relaxed">
+                                                Declaración de ingreso para la asignación de identificador de la cadena de bloques.
+                                            </p>
+
+                                            <form onSubmit={handleAgregarLote} className="space-y-4">
+                                                <div>
+                                                    <label className="block text-[9px] font-bold uppercase tracking-wider text-vanilla-cream/40 mb-1">Productor / Asociación:</label>
+                                                    <input 
+                                                        type="text" 
+                                                        placeholder="Ej. Asociación Agro-Tadó" 
+                                                        required
+                                                        value={nuevoLote.productor}
+                                                        onChange={(e) => setNuevoLote({...nuevoLote, productor: e.target.value})}
+                                                        className="w-full bg-choco-950 border border-choco-800 rounded-xl px-4 py-2.5 text-xs text-vanilla-cream focus:outline-none focus:border-vanilla-gold transition font-mono"
+                                                    />
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-4">
+                                                    <div>
+                                                        <label className="block text-[9px] font-bold uppercase tracking-wider text-vanilla-cream/40 mb-1">Ubicación:</label>
+                                                        <input 
+                                                            type="text" 
+                                                            placeholder="Ej. Tadó" 
+                                                            required
+                                                            value={nuevoLote.ubicacion}
+                                                            onChange={(e) => setNuevoLote({...nuevoLote, ubicacion: e.target.value})}
+                                                            className="w-full bg-choco-950 border border-choco-800 rounded-xl px-4 py-2.5 text-xs text-vanilla-cream focus:outline-none focus:border-vanilla-gold transition font-mono"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[9px] font-bold uppercase tracking-wider text-vanilla-cream/40 mb-1">Carga Inicial (kg):</label>
+                                                        <input 
+                                                            type="number" 
+                                                            placeholder="Ej. 180" 
+                                                            required
+                                                            value={nuevoLote.pesoVerde}
+                                                            onChange={(e) => setNuevoLote({...nuevoLote, pesoVerde: e.target.value})}
+                                                            className="w-full bg-choco-950 border border-choco-800 rounded-xl px-4 py-2.5 text-xs text-vanilla-cream focus:outline-none focus:border-vanilla-gold transition font-mono"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[9px] font-bold uppercase tracking-wider text-vanilla-cream/40 mb-1">Identificador Genético Lote Padre:</label>
+                                                    <input 
+                                                        type="text" 
+                                                        placeholder="Ej. GEN-V-TAD-02" 
+                                                        required
+                                                        value={nuevoLote.lotePadre}
+                                                        onChange={(e) => setNuevoLote({...nuevoLote, lotePadre: e.target.value})}
+                                                        className="w-full bg-choco-950 border border-choco-800 rounded-xl px-4 py-2.5 text-xs text-vanilla-cream focus:outline-none focus:border-vanilla-gold transition font-mono"
+                                                    />
+                                                </div>
+
+                                                <button 
+                                                    type="submit" 
+                                                    className="w-full bg-vanilla-gold hover:bg-vanilla-lightGold text-choco-950 font-bold py-3 rounded-xl text-xs uppercase tracking-widest transition shadow-lg"
+                                                >
+                                                    Registrar en PostgreSQL
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+
+                                </div>
+                            )}
+
+                            {/* PESTAÑA 4: ARQUITECTURA DE DOMINIO Y API REST */}
+                            {activeTab === 'arquitectura' && (
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
+                                    
+                                    {/* Representación Visual UML y SOLID */}
+                                    <div className="lg:col-span-7 bg-white rounded-2xl p-6 border border-choco-100 shadow-sm space-y-6">
+                                        <div>
+                                            <h2 className="serif-title text-2xl font-bold text-choco-950">Arquitectura de Dominio (POO)</h2>
+                                            <p className="text-xs text-choco-600">Modelado formal de entidades del sistema para el aseguramiento de lazo cerrado.</p>
+                                        </div>
+
+                                        {/* Diagrama de Clases UML Simplificado renderizado con CSS */}
+                                        <div className="space-y-4 font-mono text-[10px]">
+                                            <span className="text-choco-600 uppercase tracking-wider font-bold block mb-2">Diagrama de Clases UML del Sistema</span>
+                                            
+                                            <div className="grid grid-cols-2 gap-4">
+                                                {/* Caja de Clase Sensor (Abstracto) */}
+                                                <div className="border border-choco-800 rounded-lg overflow-hidden bg-choco-950 text-vanilla-cream shadow-sm">
+                                                    <div className="bg-choco-850 p-2 border-b border-choco-800 font-bold text-center">
+                                                        Sensor «Abstract»
+                                                    </div>
+                                                    <div className="p-2 space-y-1">
+                                                        <p># id : String</p>
+                                                        <p># pin : String</p>
+                                                        <p># ultimaLectura : Float</p>
+                                                    </div>
+                                                    <div className="p-2 border-t border-choco-800 space-y-1 bg-choco-900/40">
+                                                        <p>+ leerValor() : Float</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Caja de Clase Actuador (Abstracto) */}
+                                                <div className="border border-choco-800 rounded-lg overflow-hidden bg-choco-950 text-vanilla-cream shadow-sm">
+                                                    <div className="bg-choco-850 p-2 border-b border-choco-800 font-bold text-center">
+                                                        Actuador «Abstract»
+                                                    </div>
+                                                    <div className="p-2 space-y-1">
+                                                        <p># id : String</p>
+                                                        <p># pin : String</p>
+                                                        <p># activo : Boolean</p>
+                                                    </div>
+                                                    <div className="p-2 border-t border-choco-800 space-y-1 bg-choco-900/40">
+                                                        <p>+ setEstado(est) : Void</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Sensor Temperatura */}
+                                                <div className="border border-choco-200 rounded-lg overflow-hidden bg-choco-50 text-choco-900 shadow-sm">
+                                                    <div className="bg-choco-100 p-2 border-b border-choco-200 font-bold text-center">
+                                                        SensorTemperatura
+                                                    </div>
+                                                    <div className="p-2 space-y-1">
+                                                        <p>- ubicacion : String</p>
+                                                    </div>
+                                                    <div className="p-2 border-t border-choco-200 space-y-1 bg-white">
+                                                        <p>+ obtenerCelsius() : Float</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Sensor Humedad */}
+                                                <div className="border border-choco-200 rounded-lg overflow-hidden bg-choco-50 text-choco-900 shadow-sm">
+                                                    <div className="bg-choco-100 p-2 border-b border-choco-200 font-bold text-center">
+                                                        SensorHumedad
+                                                    </div>
+                                                    <div className="p-2 space-y-1">
+                                                        <p>- precision : Float</p>
+                                                    </div>
+                                                    <div className="p-2 border-t border-choco-200 space-y-1 bg-white">
+                                                        <p>+ obtenerPorcentaje() : Float</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Conexión y relaciones */}
+                                            <div className="p-3 bg-choco-50 border border-choco-100 rounded-lg font-sans text-xs text-choco-700">
+                                                <strong>Patrón de Diseño Utilizado:</strong> <code>State Pattern</code>. El bucle de control térmico utiliza polimorfismo para adaptar la lógica de regulación de actuadores basándose en la clase abstracta <code>FaseProceso</code> (Escaldado, Sudado, Secado y Afinado), cumpliendo de forma directa con el principio Open/Closed (O) de SOLID.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Centro de Integración de API REST (Terminal Industrial) */}
+                                    <div className="lg:col-span-5 bg-choco-900 border border-choco-800 p-6 rounded-2xl flex flex-col justify-between text-vanilla-cream">
+                                        <div className="space-y-4">
+                                            <div>
+                                                <h3 className="serif-title text-xl text-vanilla-gold font-bold">Centro de Integración API</h3>
+                                                <p className="text-xs text-vanilla-cream/50 mt-1">
+                                                    Consultas estructuradas para el enlace entre el controlador y la base de datos distribuida del IIAP.
+                                                </p>
+                                            </div>
+
+                                            {/* Botones de Endpoints REST */}
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <button 
+                                                    onClick={() => setSelectedEndpoint('GET_LOTES')}
+                                                    className={`p-2 rounded font-mono text-[10px] text-left border ${selectedEndpoint === 'GET_LOTES' ? 'bg-vanilla-gold border-vanilla-lightGold text-choco-950 font-bold' : 'bg-choco-950 border-choco-800 text-vanilla-cream/70'}`}
+                                                >
+                                                    GET /api/v1/lotes
+                                                </button>
+                                                <button 
+                                                    onClick={() => setSelectedEndpoint('POST_TELEMETRY')}
+                                                    className={`p-2 rounded font-mono text-[10px] text-left border ${selectedEndpoint === 'POST_TELEMETRY' ? 'bg-vanilla-gold border-vanilla-lightGold text-choco-950 font-bold' : 'bg-choco-950 border-choco-800 text-vanilla-cream/70'}`}
+                                                >
+                                                    POST /api/v1/telemetry
+                                                </button>
+                                                <button 
+                                                    onClick={() => setSelectedEndpoint('PATCH_ESTADO')}
+                                                    className={`p-2 rounded font-mono text-[10px] text-left border ${selectedEndpoint === 'PATCH_ESTADO' ? 'bg-vanilla-gold border-vanilla-lightGold text-choco-950 font-bold' : 'bg-choco-950 border-choco-800 text-vanilla-cream/70'}`}
+                                                >
+                                                    PATCH /api/v1/estado
+                                                </button>
+                                                <button 
+                                                    onClick={() => setSelectedEndpoint('GET_REPORTES')}
+                                                    className={`p-2 rounded font-mono text-[10px] text-left border ${selectedEndpoint === 'GET_REPORTES' ? 'bg-vanilla-gold border-vanilla-lightGold text-choco-950 font-bold' : 'bg-choco-950 border-choco-800 text-vanilla-cream/70'}`}
+                                                >
+                                                    GET /api/v1/reportes
+                                                </button>
+                                            </div>
+
+                                            {/* Terminal de código */}
+                                            <div className="space-y-1">
+                                                <span className="text-[10px] font-mono text-vanilla-cream/40 block">Response payload (JSON)</span>
+                                                <pre className="bg-choco-950 border border-choco-850 p-4 rounded-xl text-green-400 font-mono text-[9px] overflow-x-auto max-h-72 leading-relaxed">
+                                                    <code>{apiTerminalOutput}</code>
+                                                </pre>
+                                            </div>
+                                        </div>
+
+                                        <div className="mt-4 p-3 bg-choco-950 border border-choco-800 rounded-xl text-[10px] font-mono text-vanilla-cream/60 leading-relaxed">
+                                            <strong>Estilo de Capas de Backend (MVC):</strong> El ruteador direcciona hacia el <code>LoteController</code>, delegando la persistencia en el <code>LoteRepository</code> y las reglas de negocio fitosanitarias en el <code>CuradoService</code>.
+                                        </div>
+                                    </div>
+
+                                </div>
+                            )}
+
+                        </div>
+                    </main>
+
+                    {/* PIE DE PÁGINA INSTITUCIONAL PREMIUM */}
+                    <footer className="bg-choco-900 border-t border-choco-800/80 py-8 px-6 md:px-12 text-center text-vanilla-cream/70 shadow-inner flex flex-col justify-between items-center gap-4">
+                        <p className="font-serif text-lg text-vanilla-cream font-semibold">FreToKa Lab</p>
+                        <p className="text-xs text-vanilla-cream/50 max-w-2xl leading-relaxed">
+                            Desarrolladores: Federico Montoro - Lautaro Rivieri
+                        </p>
+                        <p className="text-[10px] text-vanilla-cream/35 tracking-wider uppercase font-semibold font-sans mt-2">
+                            Proyecto Académico 2026 • POO • Arquitectura Web • Monitoreo Industrial • Cadena de Valor de Vainilla
+                        </p>
+                        <p className="text-[9px] text-vanilla-gold font-mono border-t border-choco-850 pt-3 w-full max-w-md">
+                            Desarrollado con ♥ por FreToKa
+                        </p>
+                    </footer>
+
+                </div>
+            );
+        }
+
+        const rootElement = document.getElementById('root');
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(<App />);
+    </script>
+</body>
+</html>
